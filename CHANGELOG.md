@@ -4,6 +4,7 @@
 
 ### Added
 
+- Indexed linked git worktrees checked out inside the repo (e.g. agent-managed `.claude/worktrees/<name>`), which are gitignored and therefore invisible to the main `fd` scan; each worktree scan respects that worktree's own gitignore.
 - Television channels with file previews, always-visible action hints, and `Ctrl-S` appearance/alphabetical source cycling.
 - Built-in text and directory previews when `bat` is unavailable.
 - Install-time Television provisioning through Homebrew for Herdr plugin installs.

@@ -294,6 +294,61 @@ class TestExtractVisibleCandidates(unittest.TestCase):
         self.assertEqual(cands, ["src/utils.py", "src/main.py", "README.md"])
 
 
+class TestLinkedWorktreeIndexing(unittest.TestCase):
+    def setUp(self):
+        import shutil
+        import subprocess
+
+        self.tmp = Path(__file__).parent / "_test_wt_repo"
+        shutil.rmtree(self.tmp, ignore_errors=True)
+        self.tmp.mkdir()
+
+        def git(*args):
+            subprocess.run(
+                [
+                    "git",
+                    "-c", "user.email=test@example.com",
+                    "-c", "user.name=test",
+                    "-C", str(self.tmp),
+                    *args,
+                ],
+                capture_output=True,
+                check=True,
+            )
+
+        git("init", "-q")
+        (self.tmp / ".gitignore").write_text(".claude/\n")
+        (self.tmp / "README.md").write_text("# readme")
+        git("add", ".")
+        git("commit", "-qm", "init")
+        git("worktree", "add", "-q", str(self.tmp / ".claude/worktrees/demo"))
+        wiki = self.tmp / ".claude/worktrees/demo/wiki"
+        wiki.mkdir(parents=True)
+        (wiki / "note.md").write_text("note")
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_linked_worktree_detected(self):
+        worktrees = tfp.list_linked_worktrees(self.tmp)
+        self.assertEqual([w.name for w in worktrees], ["demo"])
+
+    def test_non_repo_has_no_worktrees(self):
+        self.assertEqual(tfp.list_linked_worktrees(Path("/")), [])
+
+    def test_gitignored_worktree_files_indexed(self):
+        paths = tfp.list_repo_files(self.tmp)
+        self.assertIn("README.md", paths)
+        self.assertIn(".claude/worktrees/demo/wiki/note.md", paths)
+
+    def test_worktree_paths_resolve_as_candidates(self):
+        text = "wrote .claude/worktrees/demo/wiki/note.md just now"
+        repo = tfp.list_repo_files(self.tmp)
+        cands = tfp.extract_visible_candidates(text, repo, self.tmp, self.tmp)
+        self.assertIn(".claude/worktrees/demo/wiki/note.md", cands)
+
+
 class TestParseTvResult(unittest.TestCase):
     def test_enter_outputs_selection_only(self):
         result = tfp.parse_tv_result("src/main.py\n", ("ctrl-o", "ctrl-y"))
