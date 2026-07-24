@@ -568,6 +568,8 @@ def extract_visible_candidates(
 
     def add_resolved(candidate: str, pos: int) -> None:
         c = candidate.strip().strip("`'\"").rstrip(".,;:")
+        while c.endswith(")") and c.count("(") < c.count(")"):
+            c = c[:-1]
         if not c:
             return
 
@@ -604,9 +606,12 @@ def extract_visible_candidates(
             add(display, pos)
             return
 
-    # Existing absolute/~/relative paths visible on screen
-    pathish = re.compile(r"(?<!\S)(?:~|/|\./|\.\./)[^\s`'\"<>|]+")
-    relative_pathish = re.compile(r"(?<!\S)(?![A-Za-z][A-Za-z0-9+.-]*://)[^\s`'\"<>|]+/[^\s`'\"<>|]+")
+    # Existing absolute/~/relative paths visible on screen. Tool-call renderings
+    # like "Update(path/to/file.py)" put the path directly after an opening
+    # paren and end it with the closing one, so parens are excluded from the
+    # path body and the boundary check also accepts "(" as a valid predecessor.
+    pathish = re.compile(r"(?<![^\s(])(?:~|/|\./|\.\./)[^\s`'\"<>|()]+")
+    relative_pathish = re.compile(r"(?<![^\s(])(?![A-Za-z][A-Za-z0-9+.-]*://)[^\s`'\"<>|()]+/[^\s`'\"<>|()]+")
     for i, raw in enumerate(raw_lines):
         cleaned = clean_visible_line(raw)
         if cleaned.startswith(("~/", "/", "./", "../")) or ("/" in cleaned and "://" not in cleaned):

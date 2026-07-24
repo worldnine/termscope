@@ -16,6 +16,7 @@
 
 ### Fixed
 
+- Recognized paths immediately wrapped in parentheses (e.g. `Update(path/to/file.py)`, as rendered by agent tool-call output) instead of silently dropping them.
 - Encoded picker targets before Television preview interpolation so filenames cannot inject shell syntax.
 - Propagated Herdr popup and Television runtime failures while keeping user cancellation successful.
 - Used the Plannotator slash command in agent panes and the CLI command in plain shells.

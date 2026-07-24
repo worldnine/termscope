@@ -293,6 +293,18 @@ class TestExtractVisibleCandidates(unittest.TestCase):
         cands = tfp.extract_visible_candidates(text, repo, self.tmp, self.tmp)
         self.assertEqual(cands, ["src/utils.py", "src/main.py", "README.md"])
 
+    def test_paren_wrapped_path(self):
+        # Claude Code style tool-call rendering: "Update(src/main.py)"
+        text = "Update(src/main.py)"
+        repo = ["src/main.py", "src/utils.py"]
+        cands = tfp.extract_visible_candidates(text, repo, self.tmp, self.tmp)
+        self.assertIn("src/main.py", cands)
+
+    def test_paren_wrapped_path_without_repo_index(self):
+        text = "Read(src/main.py)"
+        cands = tfp.extract_visible_candidates(text, [], self.tmp, self.tmp)
+        self.assertIn("src/main.py", cands)
+
 
 class TestParseTvResult(unittest.TestCase):
     def test_enter_outputs_selection_only(self):
