@@ -478,16 +478,7 @@ def extract_visible_links(screen_text: str, sort: str = "appearance") -> list[st
 # File indexing
 # --------------------------------------------------------------------------- #
 
-def list_repo_files(search_root: Path) -> list[str]:
-    # Skip home directory — too large to index.
-    home = Path.home()
-    try:
-        search_root.resolve().relative_to(home.resolve())
-        if search_root.resolve() == home.resolve():
-            return []
-    except ValueError:
-        pass  # Not under home, ok to scan
-
+def _run_fd(root: Path) -> list[str]:
     try:
         result = subprocess.run(
             [
@@ -502,7 +493,7 @@ def list_repo_files(search_root: Path) -> list[str]:
                 ".git",
                 ".",
             ],
-            cwd=search_root,
+            cwd=root,
             text=True,
             capture_output=True,
             timeout=5,  # Don't hang on huge directories
@@ -514,7 +505,59 @@ def list_repo_files(search_root: Path) -> list[str]:
         return []
     if result.returncode != 0:
         return []
-    lines = [ln.rstrip("\n") for ln in result.stdout.splitlines() if ln.rstrip("\n")]
+    return [ln.rstrip("\n") for ln in result.stdout.splitlines() if ln.rstrip("\n")]
+
+
+def list_linked_worktrees(search_root: Path) -> list[Path]:
+    """Linked git worktrees that live inside search_root.
+
+    Worktrees checked out under the main repo (e.g. agent-managed
+    `.claude/worktrees/<name>`) are normally gitignored, so fd skips them
+    entirely even though they are legitimate, git-managed working copies.
+    """
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(search_root), "worktree", "list", "--porcelain"],
+            text=True,
+            capture_output=True,
+            timeout=5,
+            check=False,
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return []
+    if result.returncode != 0:
+        return []
+    root = search_root.resolve()
+    worktrees: list[Path] = []
+    for line in result.stdout.splitlines():
+        if not line.startswith("worktree "):
+            continue
+        path = Path(line[len("worktree "):])
+        try:
+            resolved = path.resolve()
+        except OSError:
+            continue
+        if resolved != root and resolved.is_relative_to(root) and resolved.is_dir():
+            worktrees.append(resolved)
+    return worktrees
+
+
+def list_repo_files(search_root: Path) -> list[str]:
+    # Skip home directory — too large to index.
+    home = Path.home()
+    try:
+        search_root.resolve().relative_to(home.resolve())
+        if search_root.resolve() == home.resolve():
+            return []
+    except ValueError:
+        pass  # Not under home, ok to scan
+
+    lines = _run_fd(search_root)
+    # Linked worktrees inside the repo are gitignored, so index them
+    # separately; each fd run respects that worktree's own gitignore.
+    for worktree in list_linked_worktrees(search_root):
+        prefix = os.path.relpath(worktree, search_root.resolve())
+        lines.extend(f"{prefix}/{ln}" for ln in _run_fd(worktree))
     # Bound scan cost and picker startup time on very large repositories.
     return lines[:5000]
 
